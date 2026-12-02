@@ -1,13 +1,13 @@
 /** Сценарная модель терминала. Все денежные суммы в рублях, мощность на входе из сети. */
 export const defaults = {
- visits:100, days:250, hours:16, wait:7, dock:35, utilisation:75, adoption:100, frequency:250,
- target:50, moduleKW:150, gridLimit:300, wirelessEff:80, wiredEff:94, wiredKW:150, wiredOverlap:0,
+ visits:100, days:330, hours:16, wait:7, dock:35, utilisation:75, adoption:100, visitsPerDay:1.7,
+ target:50, moduleKW:150, gridLimit:600, wirelessEff:80, wiredEff:94, wiredKW:150, wiredOverlap:0,
  battery:400, consumption:1.3, arrivalSOC:35, nextKm:130, reserve:10, lowShare:20, highShare:20,
  speed:50, useful:70, marginKm:35, savedHourCost:0,
- subscription:65000, gridTariff:8, saleTariff:12, wiredTariff:12,
+ subscription:85000, gridTariff:8, saleTariff:12, wiredTariff:12,
  moduleCost:550000, cabinetCost:1800000, inverterPairCost:1700000, connection300:2200000, designCost:4000000,
  receiverCost:210000, baseMaintenance:2400000, placeMaintenance:150000, royalty:0,
- years:10, discount:12, auto:1, manualWait:2, manualDock:4, manualPower:300,
+ years:10, discount:12, auto:1, manualWait:2, manualDock:4, manualPower:600,
 };
 export type Settings=typeof defaults;
 export type Config={wait:number;dock:number;power:number};
@@ -29,7 +29,7 @@ export function capacity(s:Settings,c:Config){
 export function calculate(s:Settings,c:Config,q=s.visits){
  const slots=c.wait+c.dock, activeSlots=(s.wait>0?c.wait:0)+(s.dock>0?c.dock:0), eligible=q*s.adoption/100;
  const power=Math.max(0,Math.min(c.power,s.gridLimit,activeSlots*s.moduleKW)), cap=power>0?capacity(s,c):0;
- const served=Math.min(eligible,cap), subscribers=div(served*s.days,s.frequency);
+ const served=Math.min(eligible,cap), subscribers=div(served,s.visitsPerDay);
  const perSlot=Math.min(s.moduleKW,div(power,activeSlots));
  const window=(c.wait?s.wait:0)+(c.dock?s.dock:0);
  const possible=perSlot*s.wirelessEff/100*window/60;
@@ -65,7 +65,7 @@ export function calculate(s:Settings,c:Config,q=s.visits){
  const access=subscribers*s.subscription, sales=delivered*s.saleTariff, electricity=gridEnergy*s.gridTariff;
  const opCF=access+sales-electricity-maintenance-access*s.royalty/100;
  const annuity=factor(s.years,s.discount), opNPV=-capex+opCF*annuity;
- const visitsPerTruck=served>0?s.frequency:0;
+ const visitsPerTruck=served>0?s.visitsPerDay*s.days:0;
  const hours=saved/60*visitsPerTruck, additionalKm=hours*s.useful/100*s.speed;
  const extraMargin=additionalKm*s.marginKm, realSavings=hours*(1-s.useful/100)*s.savedHourCost;
  const standardCharge=need*visitsPerTruck*s.wiredTariff;
@@ -89,7 +89,7 @@ export function optimise(s:Settings){
   const max=Math.min(limit,(wait+dock)*s.moduleKW);
   const powers=new Set([max,...Array.from({length:Math.floor(max/150)},(_,i)=>(i+1)*150)]);
   for(const power of powers){if(power<=0)continue;const config={wait,dock,power},result=calculate(s,config);
-   if(result.served+1e-8<s.visits*s.adoption/100||result.carrierNPV<0)continue;
+   if(result.served+1e-8<s.visits*s.adoption/100||result.carrierNPV<0||result.opNPV<0)continue;
    if(!best||result.opNPV>best.result.opNPV)best={config,result};
   }
  }
